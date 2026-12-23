@@ -1,0 +1,38 @@
+name: Update Claude IP ranges
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-claude-ip
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v6.0.2
+      - name: Download and validate the official inbound ranges
+        run: |
+          curl --proto '=https' --fail --silent --show-error --location \
+            --max-redirs 3 --max-time 35 --retry 2 --max-filesize 1048576 \
+            https://platform.claude.com/docs/en/api/ip-addresses.md \
+            --output "$RUNNER_TEMP/anthropic-ip-addresses.md"
+          python3 update.py "$RUNNER_TEMP/anthropic-ip-addresses.md"
+      - name: Publish the feed and verification time
+        run: |
+          if git diff --quiet -- Claude-IP.list status.json; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Claude-IP.list status.json
+          git commit -m "Verify Anthropic inbound IP ranges"
+          git push origin HEAD
